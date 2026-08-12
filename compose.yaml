@@ -1,0 +1,85 @@
+# Local Postgres, pgAdmin, and SQLx migrations.
+#
+#   docker compose up -d
+#
+# Do not put application schema in /docker-entrypoint-initdb.d. That directory
+# runs only when the data volume is first created, so later files in
+# ./migrations would never apply. The `migrate` service runs
+# `sqlx migrate run` after Postgres is healthy and records applied files in
+# `_sqlx_migrations`.
+#
+# Adding a migration while this stack is already running:
+#   docker compose run --rm migrate
+#
+# Extra Postgres settings: append `-c name=value` to `db.command` rather than
+# replacing the image's postgresql.conf (a full config_file is easy to get wrong).
+
+services:
+  db:
+    image: postgres:18
+    container_name: postgres-dev
+    networks:
+      - app-network
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-strmr}
+    ports:
+      - "5432:5432"
+    command:
+      - postgres
+      - -c
+      - log_min_duration_statement=250
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ./docker
+      dockerfile: sqlx-cli.Dockerfile
+    networks:
+      - app-network
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-dev}@db:5432/${POSTGRES_DB:-strmr}?sslmode=disable
+    volumes:
+      - ./migrations:/app/migrations:ro
+    working_dir: /app
+    command: ["migrate", "run"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  pgadmin:
+    image: dpage/pgadmin4:8.14
+    networks:
+      - app-network
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-secure_password}
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+    ports:
+      - "8080:80"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+
+networks:
+  app-network:
+    driver: bridge

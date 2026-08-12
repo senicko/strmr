@@ -1,3 +1,5 @@
+mod db;
+
 use anyhow::Result;
 use std::env;
 use std::{fs, process::Command};
@@ -70,19 +72,23 @@ mod filters {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if !fs::exists("./output/master.m3u8")? {
-        convert_to_hls_vod("./storage/bbb_sunflower_1080p_60fps_normal.mp4")?;
-    }
+    dotenvy::dotenv().ok();
 
     if env::var_os("RUST_LOG").is_none() {
-        // Set `RUST_LOG=todos=debug` to see debug logs.
+        // Set `RUST_LOG=strmr=debug` to see debug logs.
         // this only shows access logs
         unsafe {
-            env::set_var("RUST_LOG", "todos=info");
+            env::set_var("RUST_LOG", "strmr=info,sqlx=warn");
         }
     }
 
     pretty_env_logger::init();
+
+    let _pool = db::connect_and_migrate().await?;
+
+    if !fs::exists("./output/master.m3u8")? {
+        convert_to_hls_vod("./storage/bbb_sunflower_1080p_60fps_normal.mp4")?;
+    }
 
     let api = filters::hello_world();
     let routes = api.with(warp::log("ffmpeg"));

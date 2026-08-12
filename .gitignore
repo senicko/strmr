@@ -24,6 +24,7 @@ rustc-ice-*.txt
 #.idea/
 
 .DS_Store
+.env
 output/**/*
 storage/**/*
 !storage/**/.gitkeep
