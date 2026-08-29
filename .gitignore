@@ -26,5 +26,6 @@ rustc-ice-*.txt
 .DS_Store
 output/**/*
 storage/**/*
+cpp/threadsafe_lookup_table
 !storage/**/.gitkeep
 !output/**/.gitkeep
